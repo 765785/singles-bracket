@@ -40,7 +40,7 @@ export function RosterDialog({ onClose, requestRoster, busy, error, replacement,
             <section key={division}><h3>{divisions[division]} · {names.length} 人</h3><p>{names.join('、') || '暂无选手'}</p></section>
           ))}
         </div>
-        <p>确认后，选手姓名和抽签结果会显示在公开签表上。</p>
+        <p>确认后将保存名单并生成签表。本地赛务可再点击「发布公开签表」供访客查看。</p>
         {draft.replacement && <>
           <h3>本次更换的影响</h3>
           <ul className="impact">{draft.changes.map(({ division, recorded }) => (

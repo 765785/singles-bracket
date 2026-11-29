@@ -1,7 +1,7 @@
 import { planScore } from './bracket.mjs'
 import { draw, rosterPlan } from './roster.mjs'
 
-export function createApi({ read, update, signIn, isStaff, verifyRosterCodes, origin }) {
+export function createApi({ read, update, signIn, isStaff, verifyRosterCodes, origin, publish }) {
   return async request => {
     const headers = {
       'Access-Control-Allow-Origin': origin || '*',
@@ -31,6 +31,15 @@ export function createApi({ read, update, signIn, isStaff, verifyRosterCodes, or
       if (!token || !await isStaff(token)) return reply({ error: '请先登录工作人员模式。' }, 401)
       const state = await read()
       if (body.revision !== state.revision) return reply({ error: '签表已更新，请核对最新内容后重试。', state }, 409)
+      if (body.action === 'publish' && publish) {
+        if (!body.confirmed) return reply({ error: '请确认公开发布。' }, 422)
+        try {
+          if (!await publish(state)) return reply({ error: '上一版签表正在上传，请稍后重试。' }, 409)
+          return reply({ revision: state.revision })
+        } catch {
+          return reply({ error: '上传 GitHub 失败，本地签表已保存。请检查本机 GitHub 登录和网络后重试。' }, 503)
+        }
+      }
       if (body.action === 'previewRoster' || body.action === 'saveRoster') {
         let plan
         try { plan = rosterPlan(state, body.roster) }

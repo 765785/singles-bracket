@@ -3,10 +3,10 @@ const endpoint = import.meta.env.VITE_BRACKET_API || (import.meta.env.DEV ? './d
 export const hasBracketService = Boolean(endpoint)
 
 export async function request(body, token) {
-  if (!endpoint) throw new Error('签表服务尚未配置。')
+  if (!endpoint && body) throw new Error('请在本机操作比赛。')
   let response
   try {
-    response = await fetch(endpoint, {
+    response = await fetch(endpoint || './bracket.json', {
       method: body ? 'POST' : 'GET',
       headers: { ...(body && { 'Content-Type': 'application/json' }), ...(token && { Authorization: 'Bearer ' + token }) },
       body: body ? JSON.stringify(body) : undefined,

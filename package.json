@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "local": "vite --host 127.0.0.1 --port 5178 --strictPort",
     "build": "vite build",
     "test": "node --test",
     "draw": "node scripts/draw.mjs"

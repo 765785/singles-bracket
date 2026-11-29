@@ -28,7 +28,7 @@ function Guide({ group, drawnAt }) {
     <section>
       <h2>赛果录入</h2>
       <div className="guide-body">
-        <p>访客可查看签表。修改赛果需要工作人员密码。</p>
+        <p>访客可查看已发布的签表。工作人员在本地登录后录入赛果，并发布更新。</p>
         <ol>
           <li>登录后，点开双方均已确定的场次。</li>
           <li>选择胜者并确认，签表自动更新晋级人选。</li>
@@ -52,7 +52,7 @@ function App() {
   const [match, setMatch] = useState(null)
   const [selection, setSelection] = useState('')
   const [change, setChange] = useState(null)
-  const [rosterRevision, setRosterRevision] = useState(null)
+  const [dialogRevision, setDialogRevision] = useState(null)
 
   const accept = incoming => setState(current => !current || incoming.revision >= current.revision ? incoming : current)
   async function refresh() {
@@ -60,9 +60,8 @@ function App() {
     catch (error) { setNetworkError(error.message) }
   }
   useEffect(() => {
-    if (!hasBracketService) return
     refresh()
-    const timer = setInterval(() => { if (!document.hidden) refresh() }, 5000)
+    const timer = setInterval(() => { if (!document.hidden) refresh() }, hasBracketService ? 5000 : 20000)
     const onVisible = () => { if (!document.hidden) refresh() }
     document.addEventListener('visibilitychange', onVisible)
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible) }
@@ -82,7 +81,7 @@ function App() {
     catch (error) {
       if (error.state) {
         accept(error.state)
-        if (mode === 'score' || mode === 'roster') { close(); setNotice(error.message); return }
+        if (mode === 'score' || mode === 'roster' || mode === 'publish') { close(); setNotice(error.message); return }
       }
       if (error.status === 401 && mode !== 'login') {
         setSession(null); close(); setNotice(error.message); return
@@ -100,7 +99,7 @@ function App() {
   function requestRoster(body, onPreview, afterRequest) {
     action(async () => {
       try {
-        const result = await request({ ...body, revision: rosterRevision }, session.token)
+        const result = await request({ ...body, revision: dialogRevision }, session.token)
         if (onPreview) onPreview(result)
         else {
           accept(result); close(); setRound(0)
@@ -114,10 +113,10 @@ function App() {
     <header className="site-header">
       <div className="header-inner">
         <div className="brand"><svg viewBox="0 0 28 28" width="27" height="27" aria-hidden="true"><path d="M14 8v6M5 21v-7h18v7" fill="none" stroke="currentColor" strokeWidth="2.5"/><path d="M10.5 2h7v7h-7zM2 20h7v7H2zm17 0h7v7h-7z" fill="currentColor"/></svg>单打比赛</div>
-        <button className="outline" disabled={!hasBracketService} onClick={() => {
+        {hasBracketService && <button className="outline" onClick={() => {
           if (session) { setSession(null); setNotice('已退出工作人员模式。') }
           else { setNotice(''); setMode('login') }
-        }}>{session ? '退出工作人员模式' : '工作人员登录'}</button>
+        }}>{session ? '退出工作人员模式' : '工作人员登录'}</button>}
       </div>
     </header>
     <main>
@@ -130,18 +129,32 @@ function App() {
           {Object.entries(divisions).map(([id, name]) => <button key={id} className={division === id ? 'active' : ''} aria-pressed={division === id} onClick={() => { setDivision(id); setRound(0) }}>{name}</button>)}
         </nav>
         {session && state && <button className="outline roster-button" onClick={() => {
-          setRosterRevision(state.revision); setDialogError(''); setNotice(''); setMode('roster')
+          setDialogRevision(state.revision); setDialogError(''); setNotice(''); setMode('roster')
         }}>{hasRoster ? '更换参赛名单' : '录入参赛名单'}</button>}
-        <span className="mode-note">{demo ? '演示签表 · ' : ''}{session ? '工作人员模式' : '公开查看'}</span>
+        {demo && session && state && <button className="primary roster-button" onClick={() => {
+          setDialogRevision(state.revision); setDialogError(''); setNotice(''); setMode('publish')
+        }}>发布公开签表</button>}
+        <span className="mode-note">{demo ? '本地赛务 · ' : ''}{session ? '工作人员模式' : '公开查看'}</span>
       </div>
       {notice && <p role="status" className="notice">{notice}</p>}
       {networkError && <p role="alert" className="notice error">{networkError} <button onClick={refresh}>重试</button></p>}
       <div className="layout">
         {group ? <Bracket group={group} round={round} onRound={setRound} writable={Boolean(session)} onSelect={selectMatch} /> :
-          <div className="board empty">{!hasBracketService ? '赛事服务待开通，签表与工作人员登录将在开通后可用。' : networkError ? '暂时无法读取签表。' : '正在读取签表…'}</div>}
+          <div className="board empty">{networkError ? '暂时无法读取签表。' : '正在读取签表…'}</div>}
         <Guide group={group} drawnAt={state?.drawnAt} />
       </div>
     </main>
+    {mode === 'publish' && <Dialog title="发布公开签表" onClose={close} busy={busy}>
+      <p>当前男女组的姓名、对阵和赛果将发布到公开网站。GitHub 构建完成后，访客会看到这一版。</p>
+      {dialogError && <p className="error" role="alert">{dialogError}</p>}
+      <div className="dialog-actions">
+        <button className="outline" disabled={busy} onClick={close}>返回</button>
+        <button className="primary" disabled={busy} onClick={() => action(async () => {
+          await request({ action: 'publish', confirmed: true, revision: dialogRevision }, session.token)
+          close(); setNotice('已提交到 GitHub，公开签表将在部署完成后更新。')
+        })}>{busy ? '正在提交…' : '确认发布'}</button>
+      </div>
+    </Dialog>}
     {mode === 'roster' && <RosterDialog onClose={close} requestRoster={requestRoster} busy={busy} error={dialogError} replacement={hasRoster} clearError={() => setDialogError('')} />}
     {mode === 'login' && <Login busy={busy} error={dialogError} onClose={close} onSignIn={password => action(async () => {
       setSession(await request({ action: 'login', password })); close(); setNotice('已进入工作人员模式，点击对阵开始录入。')
