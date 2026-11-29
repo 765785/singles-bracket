@@ -1,0 +1,4 @@
+project_id = "singles-bracket"
+
+[functions.matches]
+verify_jwt = false
